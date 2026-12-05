@@ -2,7 +2,7 @@
 **Candidate Name:** [Chilukuri Madhu Sai Lakshmi Harshitha]
 **Institution & Roll Identifier:** [VIT CHENNAI| 23BRS1197]
 **GitHub Repository Link:** [https://github.com/YOUR-USERNAME/yubi-challenge-bond-pricing]
-**Target Commit Hash:** [SHA]
+**Target Commit Hash:** [2928c5656e19242f9f654fadf11add676bdb0472]
 
 ## 1. Problem Definition
 Deterministically map term sheets and market quotes (yield or price) to clean/dirty prices, accrued interest and risk under real conventions (day counts, calendars, stubs, ex-coupon), at high volume, and quantify how investor demand responds to price.
