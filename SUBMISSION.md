@@ -1,7 +1,7 @@
 **Submission Header:** Problem 1 – High-Precision Bond Pricing Engine
-**Candidate Name:** [Full Name]
-**Institution & Roll Identifier:** [College Name | Roll Number]
-**GitHub Repository Link:** [URL]
+**Candidate Name:** [Chilukuri Madhu Sai Lakshmi Harshitha]
+**Institution & Roll Identifier:** [VIT CHENNAI| 23BRS1197]
+**GitHub Repository Link:** [https://github.com/YOUR-USERNAME/yubi-challenge-bond-pricing]
 **Target Commit Hash:** [SHA]
 
 ## 1. Problem Definition
@@ -39,17 +39,13 @@ Edge cases: settle on coupon date / day before maturity, negative yields, prices
 ## 6. Empirical Benchmarks
 2 vCPU x86_64 container, Python 3.13.18, NumPy 2.5.3. Out-of-sample synthetic universe (seed 2026): all day counts/calendars, stubs, ex-coupon, zeros, 10% distressed/premium quotes.
 
-| Metric | Result |
-|---|---|
-| Scalar yield→price (warm) | p50 24 µs, p99 96 µs |
-| Scalar price→yield (warm) | p50 41 µs, p99 123 µs |
-| Batch kernel, 100k bonds | 38.4k bonds/s bucketed, vs 22.4k unbucketed |
-| End-to-end warm | 42.9k bonds/s |
-| End-to-end cold (schedule build) | 2.6k bonds/s |
-| Newton iterations (worst case) | 9 |
-| Max reprice error | 1.4e-11 per 100 |
-| Decimal parity | 2e-15 relative |
-
+ Benchmarks (batch N=20,000, scalar calls=5,000)
+  scalar yield→price  µs  p50 40.9  p99 175.3  p99.9 327.1
+  scalar price→yield  µs  p50 71.6  p99 256.8  p99.9 465.7
+  batch kernel               14,809 bonds/s  (bucketed; unbucketed 13,744/s)
+  end-to-end cold             1,898 bonds/s  (schedule build 9.19s)
+  end-to-end warm            11,244 bonds/s  (cached schedules, working set 16,384)
+  newton iterations               8  max |reprice err| 1.39e-11
 Reproduce with `make bench`.
 
 ## 7. Trade-Off Analysis & Scalability Limits
