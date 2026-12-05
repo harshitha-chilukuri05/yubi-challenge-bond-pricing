@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools==75.6.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "yieldforge"
+version = "1.0.0"
+description = "Deterministic, high-throughput bond pricing engine (Yubi Engineering Challenge - Problem 1)"
+requires-python = ">=3.11"
+dependencies = [
+  "numpy==2.2.1",
+  "fastapi==0.115.6",
+  "uvicorn==0.34.0",
+  "pydantic==2.10.4",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==8.3.4", "hypothesis==6.123.2", "httpx==0.28.1"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+bondengine = ["static/*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "."]
+testpaths = ["tests"]
+addopts = "-q"

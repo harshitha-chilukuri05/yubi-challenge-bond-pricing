@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>YieldForge · Bond Pricing Engine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/static/styles.css" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2l12 7v14l-12 7-12-7V9z' fill='%23ffb547'/></svg>" />
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <svg viewBox="0 0 40 40" fill="none">
+      <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd18a"/><stop offset="1" stop-color="#ff9f1c"/></linearGradient></defs>
+      <path d="M20 2l16 9v18l-16 9-16-9V11z" stroke="url(#lg)" stroke-width="2.2"/>
+      <path d="M10 26c4-1 7-4 9-9s5-7 11-7" stroke="#3ef0b4" stroke-width="2.4" stroke-linecap="round"/>
+      <circle cx="19.5" cy="17.5" r="2.6" fill="#ffb547"/>
+    </svg>
+    <div><h1>Yield<span>Forge</span></h1><small>Deterministic bond pricing engine</small></div>
+  </div>
+  <nav class="tabs" id="tabs">
+    <button class="tab active" data-view="pricer"><span class="dot"></span>Pricer</button>
+    <button class="tab" data-view="cashflows"><span class="dot"></span>Cash Flows</button>
+    <button class="tab" data-view="scenarios"><span class="dot"></span>Scenarios</button>
+    <button class="tab" data-view="demand"><span class="dot"></span>Demand</button>
+    <button class="tab" data-view="curve"><span class="dot"></span>Curve</button>
+    <button class="tab" data-view="batch"><span class="dot"></span>Batch Lab</button>
+  </nav>
+  <div class="status">
+    <div class="pill"><span class="pulse" id="pulse"></span><span id="engine-state">engine ready</span></div>
+    <div class="pill">⏱ <span id="latency">–</span></div>
+    <div class="pill" id="clock">–</div>
+  </div>
+</header>
+
+<div class="ticker"><div class="ticker-track" id="ticker"></div></div>
+
+<div class="layout">
+  <!-- ================= TERM SHEET ================= -->
+  <aside class="panel">
+    <h2>Term sheet <span class="tag">live · auto-reprice</span></h2>
+    <div class="presets" id="presets"></div>
+
+    <div class="solve-box">
+      <div class="seg" id="mode-seg">
+        <button data-mode="yield_to_price" class="on">Yield → Price</button>
+        <button data-mode="price_to_yield">Price → Yield</button>
+      </div>
+      <div class="field big">
+        <label id="value-label">Yield to maturity (%)</label>
+        <input id="f-value" type="number" step="0.0001" value="6.55" />
+      </div>
+    </div>
+
+    <div class="field"><label>Identifier</label><input id="f-identifier" value="7.18% GS 2033" /></div>
+    <div class="grid2">
+      <div class="field"><label>Issue date</label><input id="f-issue_date" type="date" /></div>
+      <div class="field"><label>Maturity date</label><input id="f-maturity_date" type="date" /></div>
+      <div class="field"><label>Coupon (%)</label><input id="f-coupon" type="number" step="0.0001" /></div>
+      <div class="field"><label>Frequency</label>
+        <select id="f-frequency"><option value="0">Zero</option><option value="1">Annual</option><option value="2">Semi-annual</option><option value="4">Quarterly</option><option value="12">Monthly</option></select></div>
+      <div class="field"><label>Settlement date</label><input id="f-settlement_date" type="date" /></div>
+      <div class="field"><label>Redemption</label><input id="f-redemption" type="number" step="0.01" value="100" /></div>
+    </div>
+    <div class="field"><label>Day count</label><select id="f-day_count"></select></div>
+    <div class="grid2">
+      <div class="field"><label>Business day</label><select id="f-business_day_convention"></select></div>
+      <div class="field"><label>Calendar</label><select id="f-calendar"></select></div>
+    </div>
+    <details>
+      <summary>Stubs, ex-coupon &amp; holidays</summary>
+      <div class="grid2">
+        <div class="field"><label>Stub generation</label><select id="f-stub"><option value="backward">Backward (front stub)</option><option value="forward">Forward (back stub)</option></select></div>
+        <div class="field"><label>First coupon (opt.)</label><input id="f-first_coupon_date" type="date" /></div>
+        <div class="field"><label>Ex-coupon (bus. days)</label><input id="f-ex_coupon_days" type="number" min="0" max="30" value="0" /></div>
+        <div class="field"><label>Settlement lag</label><input id="f-settlement_days" type="number" min="0" max="10" value="1" /></div>
+      </div>
+      <label class="check"><input id="f-end_of_month" type="checkbox" checked /> End-of-month rule</label>
+      <div class="field"><label>Extra holidays (comma-separated ISO dates)</label><input id="f-extra_holidays" placeholder="2027-03-04, 2027-10-29" /></div>
+    </details>
+    <div class="err-box" id="err"></div>
+  </aside>
+
+  <main>
+    <!-- ================= PRICER ================= -->
+    <section class="view active" id="view-pricer">
+      <div class="hero">
+        <div class="panel hero-price">
+          <div class="bond-name"><span id="h-name">–</span><span class="badge" id="h-dc">–</span><span class="badge" id="h-ex" style="display:none">EX-COUPON</span></div>
+          <div class="label" style="margin-top:14px">Clean price · per 100 face</div>
+          <div class="value" id="h-clean">–</div>
+          <div class="sub">
+            <span>Dirty <b id="h-dirty">–</b></span>
+            <span>Accrued <b id="h-accrued">–</b></span>
+            <span>YTM <b id="h-ytm">–</b></span>
+            <span>Settle <b id="h-settle">–</b></span>
+          </div>
+          <div class="slider-row"><span>Yield shock</span><input type="range" id="shock" min="-300" max="300" step="1" value="0" /><span id="shock-v" style="width:64px;text-align:right">0 bp</span></div>
+        </div>
+        <div class="panel">
+          <h2>Anatomy of the dirty price</h2>
+          <div class="anatomy" id="anatomy"></div>
+          <div class="legend" id="anatomy-legend"></div>
+          <div style="height:14px"></div>
+          <h2>Engine trace</h2>
+          <div class="formula" id="trace">–</div>
+        </div>
+      </div>
+      <div class="kpis" id="kpis"></div>
+      <div class="panel">
+        <h2>Price–yield curve <span class="tag">exact repricing vs. duration tangent vs. duration + convexity</span></h2>
+        <div class="chart tall" id="chart-py"></div>
+        <div class="legend" style="margin-top:8px"><span><i style="background:var(--amber)"></i>Full revaluation</span><span><i style="background:var(--blue)"></i>Duration (1st order)</span><span><i style="background:var(--mint)"></i>Duration + convexity (2nd order)</span></div>
+      </div>
+    </section>
+
+    <!-- ================= CASH FLOWS ================= -->
+    <section class="view" id="view-cashflows">
+      <div class="panel" style="margin-bottom:18px">
+        <h2>Cash-flow waterfall <span class="tag">outline = nominal · fill = present value</span></h2>
+        <div class="chart" id="chart-cf"></div>
+      </div>
+      <div class="row-eq">
+        <div class="panel">
+          <h2>Projected cash flows <span class="tag" id="cf-count"></span></h2>
+          <div class="table-wrap"><table id="tbl-cf"></table></div>
+        </div>
+        <div class="panel">
+          <h2>Full coupon schedule <span class="tag">accrual on unadjusted, pay on adjusted dates</span></h2>
+          <div class="table-wrap"><table id="tbl-sched"></table></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= SCENARIOS ================= -->
+    <section class="view" id="view-scenarios">
+      <div class="row2">
+        <div class="panel">
+          <h2>Approximation error by shock <span class="tag">full revaluation − Taylor estimate</span></h2>
+          <div class="chart" id="chart-err"></div>
+        </div>
+        <div class="panel">
+          <h2>Why it matters</h2>
+          <p class="explain">Duration is a first-order (linear) estimate. For large moves the price–yield curve bends, and the gap is <b>convexity</b>. The engine always performs a <code>full revaluation</code>, so the gap shown here is the error a desk would make relying on duration alone.</p>
+          <div class="formula">ΔP ≈ −D<sub>mod</sub>·P·Δy + ½·C·P·Δy²</div>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Parallel shock ladder</h2>
+        <div class="table-wrap"><table id="tbl-scn"></table></div>
+      </div>
+    </section>
+
+    <!-- ================= DEMAND ================= -->
+    <section class="view" id="view-demand">
+      <div class="kpis" id="d-kpis"></div>
+      <div class="row2">
+        <div class="panel">
+          <h2>Aggregate demand curve <span class="tag">bids converted yield → price by the engine</span></h2>
+          <div class="chart tall" id="chart-demand"></div>
+          <div class="legend" style="margin-top:8px"><span><i style="background:var(--amber)"></i>Cumulative demand Q(P)</span><span><i style="background:var(--violet)"></i>Constant-elasticity fit</span><span><i style="background:var(--coral)"></i>Offer size (supply)</span></div>
+        </div>
+        <div class="panel">
+          <h2>Offer &amp; impact</h2>
+          <div class="field"><label>Offer size: <b id="offer-v" style="color:var(--amber)"></b></label><input type="range" id="offer" min="100" max="20000" step="50" value="6000" /></div>
+          <div class="field"><label>Extra block to place (price impact)</label><input type="number" id="impact" value="1000" step="100" /></div>
+          <div class="formula" id="impact-out">–</div>
+          <p class="explain" style="margin-top:12px">Investors bid in <b>yield</b>. Each bid is priced through the engine, giving Q(P). Elasticity <code>ε = %ΔQ / %ΔP</code> comes from an arc (midpoint) estimate at the cut-off and an OLS fit of <code>ln Q = a + ε·ln P</code>. Impact of an extra block: <code>P₁ = P₀·((Q₀+ΔQ)/Q₀)^(1/ε)</code>.</p>
+        </div>
+      </div>
+      <div class="row-eq">
+        <div class="panel">
+          <h2>Bid book <span class="tag"><button class="btn sm ghost" id="add-bid">+ bid</button> <button class="btn sm ghost" id="rand-bids">⟳ randomise</button></span></h2>
+          <div class="table-wrap"><table id="tbl-bids"></table></div>
+        </div>
+        <div class="panel">
+          <h2>Allotment (uniform price, pro-rata at margin)</h2>
+          <div class="table-wrap"><table id="tbl-allot"></table></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= CURVE ================= -->
+    <section class="view" id="view-curve">
+      <div class="kpis" id="c-kpis"></div>
+      <div class="row2">
+        <div class="panel">
+          <h2>Bootstrapped term structure</h2>
+          <div class="chart tall" id="chart-curve"></div>
+          <div class="legend" style="margin-top:8px"><span><i style="background:var(--amber)"></i>Zero rate (cont.)</span><span><i style="background:var(--blue)"></i>Instantaneous forward</span><span><i style="background:var(--mint)"></i>Input par yields</span></div>
+        </div>
+        <div class="panel">
+          <h2>Par yield inputs</h2>
+          <div class="field"><label>Market clean price of bond</label><input type="number" id="c-price" step="0.01" value="101.25" /></div>
+          <div class="table-wrap" style="max-height:300px"><table id="tbl-par"></table></div>
+          <div style="display:flex;gap:8px;margin-top:10px"><button class="btn sm" id="par-steep">Steepen</button><button class="btn sm" id="par-flat">Flatten</button><button class="btn sm" id="par-invert">Invert</button><button class="btn sm ghost" id="par-reset">Reset</button></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= BATCH ================= -->
+    <section class="view" id="view-batch">
+      <div class="panel" style="margin-bottom:18px">
+        <h2>Throughput lab <span class="tag">vectorised Newton over a packed (N × M) cash-flow matrix</span></h2>
+        <div class="toolbar">
+          <div class="field" style="width:260px"><label>Synthetic universe: <b id="n-v" style="color:var(--amber)">5,000</b> bonds</label><input type="range" id="n-bonds" min="500" max="50000" step="500" value="5000" /></div>
+          <div class="field" style="width:110px"><label>Seed</label><input type="number" id="seed" value="7" /></div>
+          <button class="btn primary" id="run-batch">▶ Run batch</button>
+          <div class="drop" id="drop" style="flex:1;min-width:220px">⇪ Drop a quotes CSV here or click to upload (see data/sample_quotes.csv)</div>
+          <input type="file" id="file" accept=".csv" hidden />
+        </div>
+        <div class="gauges" id="gauges"></div>
+        <div class="row2" style="margin:0">
+          <div><div class="chart short" id="chart-hist"></div></div>
+          <div class="formula" id="batch-notes">Run a batch to see throughput numbers.</div>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Results <span class="tag" id="batch-count"></span></h2>
+        <div class="table-wrap"><table id="tbl-batch"></table></div>
+      </div>
+    </section>
+  </main>
+</div>
+<footer>YieldForge · street-convention pricing · exact rational day counts · Decimal-verified kernel</footer>
+<script src="/static/charts.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
